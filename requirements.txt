@@ -1,0 +1,7 @@
+# Minimal Python dependencies for the node itself.
+# ComfyUI already provides torch / comfy / comfy_api.
+typing_extensions
+
+# For GGUF Qwen2.5-VL models you ALSO need the ComfyUI-GGUF custom node
+# (git-cloned into ComfyUI/custom_nodes). It is not pip-installable, so it is
+# not listed here. Safetensors / HF Qwen2.5-VL models do not need it.

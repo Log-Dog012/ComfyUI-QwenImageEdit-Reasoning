@@ -1,0 +1,17 @@
+{
+  "name": "ComfyUI-QwenImageEdit-Reasoning",
+  "version": "1.0.0",
+  "description": "Drop-in replacement for TextEncodeQwenImageEditPlus that also decodes Qwen-Image-Edit's internal image-description + edit-plan reasoning text, with a runtime fix for garbled Qwen2.5-VL GGUF output (untied lm_head + 3D MRoPE).",
+  "author": "Log-Dog012",
+  "url": "https://github.com/Log-Dog012/ComfyUI-QwenImageEdit-Reasoning",
+  "license": "MIT",
+  "models": [],
+  "dependencies": [
+    {
+      "name": "ComfyUI-GGUF",
+      "url": "https://github.com/city96/ComfyUI-GGUF",
+      "install_type": "git-clone",
+      "files": []
+    }
+  ]
+}

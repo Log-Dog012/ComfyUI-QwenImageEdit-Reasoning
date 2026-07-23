@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+
+# Local test / debug artifacts
+*.log
+debug_*.py
+test_*.py
+repro_*.py
+.venv/
+
+# OS
+.DS_Store
+Thumbs.db
