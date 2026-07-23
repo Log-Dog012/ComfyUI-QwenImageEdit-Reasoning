@@ -1,13 +1,18 @@
 import math
 import os
 import logging
-import importlib.util
 import torch
 import node_helpers
 import comfy.utils
 import comfy.model_management
 from typing_extensions import override
 from comfy_api.latest import ComfyExtension, io
+
+# ComfyUI-GGUF is a hard dependency of this node (we override its
+# TextEncodeQwenImageEditPlus), so its dequant helper is always importable here,
+# exactly the way GGUF itself imports it. Used to materialize the quantized
+# lm_head output weight once, before decoding the reasoning text.
+from ComfyUI_GGUF_pkg import dequant
 
 
 # ---------------------------------------------------------------------------
@@ -176,53 +181,6 @@ def _build_mrope_position_ids(embeds_info, embeds, attention_mask):
     return position_ids
 
 
-def _resolve_gguf_dequant():
-    """
-    Locate ComfyUI-GGUF's dequant helpers without a hard dependency.
-
-    Tries, in order:
-      1. The installed package name `ComfyUI_GGUF_pkg` (if GGUF is pip-installed
-         or already on sys.path via ComfyUI's custom_nodes).
-      2. Env var COMFYUI_GGUF_DEQUANT pointing directly at dequant.py.
-      3. Walking up from this file to find custom_nodes/ComfyUI-GGUF/dequant.py
-         (the normal layout when this node lives inside ComfyUI/custom_nodes,
-         either as a single file or as a package).
-
-    Returns the dequant module, or None if it cannot be found (in which case a
-    non-quantized lm_head weight is used as-is).
-    """
-    try:
-        from ComfyUI_GGUF_pkg import dequant as _dq
-        return _dq
-    except Exception:
-        pass
-    envp = os.environ.get("COMFYUI_GGUF_DEQUANT")
-    if envp and os.path.exists(envp):
-        try:
-            spec = importlib.util.spec_from_file_location("ComfyUI_GGUF_dequant_reasoning", envp)
-            mod = importlib.util.module_from_spec(spec)
-            spec.loader.exec_module(mod)
-            return mod
-        except Exception:
-            pass
-    cur = os.path.dirname(os.path.abspath(__file__))
-    for _ in range(8):
-        cand = os.path.join(cur, "custom_nodes", "ComfyUI-GGUF", "dequant.py")
-        if os.path.exists(cand):
-            try:
-                spec = importlib.util.spec_from_file_location("ComfyUI_GGUF_dequant_reasoning", cand)
-                mod = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(mod)
-                return mod
-            except Exception:
-                pass
-        parent = os.path.dirname(cur)
-        if parent == cur:
-            break
-        cur = parent
-    return None
-
-
 def _install_real_logits(transformer, device):
     """
     Dequantize the model's real (untied) lm_head weight ONCE and override
@@ -247,9 +205,8 @@ def _install_real_logits(transformer, device):
     cfg = model.config
     w = lm_head.weight
     try:
-        _dq = _resolve_gguf_dequant()
-        if _dq is not None and _dq.is_quantized(w):
-            real_w = _dq.dequantize_tensor(w, dtype=torch.float32)
+        if dequant.is_quantized(w):
+            real_w = dequant.dequantize_tensor(w, dtype=torch.float32)
         else:
             real_w = w.to(torch.float32)
     except Exception as e:
