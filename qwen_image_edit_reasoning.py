@@ -1,6 +1,7 @@
 import math
 import os
 import logging
+import importlib.util
 import torch
 import node_helpers
 import comfy.utils
@@ -9,10 +10,31 @@ from typing_extensions import override
 from comfy_api.latest import ComfyExtension, io
 
 # ComfyUI-GGUF is a hard dependency of this node (we override its
-# TextEncodeQwenImageEditPlus), so its dequant helper is always importable here,
-# exactly the way GGUF itself imports it. Used to materialize the quantized
-# lm_head output weight once, before decoding the reasoning text.
-from ComfyUI_GGUF_pkg import dequant
+# TextEncodeQwenImageEditPlus). We need its dequant helper to materialize the
+# quantized lm_head output weight once, before decoding the reasoning text.
+#
+# GGUF exposes dequant in two different ways depending on the installed version,
+# and neither is guaranteed importable at the moment *this* node is imported:
+# ComfyUI loads custom nodes in an order we don't control, and the GGUF folder
+# is only added to sys.path when GGUF itself is loaded. So resolve it explicitly
+# instead of relying on a bare `from ComfyUI_GGUF_pkg import dequant`:
+#   1) upstream layout: ComfyUI_GGUF_pkg/dequant.py  (pip-style subpackage)
+#   2) local checkout:  ComfyUI-GGUF/dequant.py       (top-level, relative imports)
+def _get_gguf_dequant():
+    try:
+        from ComfyUI_GGUF_pkg import dequant as _d
+        return _d
+    except ModuleNotFoundError:
+        pass
+    _gguf_dir = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "ComfyUI-GGUF")
+    _spec = importlib.util.spec_from_file_location(
+        "comfyui_gguf_dequant_shim", os.path.join(_gguf_dir, "dequant.py")
+    )
+    _mod = importlib.util.module_from_spec(_spec)
+    _spec.loader.exec_module(_mod)
+    return _mod
+
+dequant = _get_gguf_dequant()
 
 
 # ---------------------------------------------------------------------------
